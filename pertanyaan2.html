@@ -1,0 +1,201 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Urutkan Kata - Drag & Drop</title>
+  <style>
+    body{font-family: "Segoe UI", Tahoma, Geneva, Verdana, sans-serif; padding:20px; background:#f7f7fb; color:#111}
+    h1{font-size:20px; margin-bottom:6px}
+    .container{display:flex;gap:20px;flex-wrap:wrap}
+    .bank, .slots{background:white;padding:12px;border-radius:8px;box-shadow:0 6px 18px rgba(20,20,50,0.06)}
+    .bank{min-width:250px;flex:1}
+    .slots{flex:2;min-width:300px}
+    .word{display:inline-block;padding:8px 12px;margin:6px;border-radius:8px;background:#eef;color:#111;border:1px solid #ddd;cursor:grab}
+    .word[draggable="true"]:active{cursor:grabbing}
+    .slot{min-height:44px;padding:8px;border-radius:8px;border:2px dashed #e3e3e8;margin:8px 0;display:flex;align-items:center;justify-content:center;background:#fff}
+    .slot.filled{border-style:solid;border-color:#c8e6c9}
+    .controls{margin-top:12px;display:flex;gap:8px}
+    button{padding:8px 14px;border-radius:8px;border:0;background:#2563eb;color:white;cursor:pointer}
+    button.secondary{background:#6b7280}
+    #feedback{margin-top:12px;padding:10px;border-radius:8px}
+    .success{background:#ecfdf5;color:#064e3b;border:1px solid #a7f3d0}
+    .error{background:#fff7ed;color:#7c2d12;border:1px solid #fed7aa}
+    .hint{font-size:14px;color:#374151}
+    @media (max-width:700px){.container{flex-direction:column}}
+  </style>
+</head>
+<body>
+  <h1>Urutkan kata — tarik dan lepaskan ke kotak urutan</h1>
+  <p class="hint">Tarik kata di sebelah kiri lalu lepaskan ke salah satu kotak urutan (4 kotak dari atas ke bawah). Setelah kata dipindah, kata pada bank akan hilang. Untuk mengembalikan kata, seret kata kembali ke area bank.</p>
+
+  <div class="container">
+    <div class="bank" id="bank">
+      <strong>Bank Kata (tarik dari sini)</strong>
+      <div id="words" style="margin-top:8px"></div>
+    </div>
+
+    <div class="slots">
+      <strong>Kotak Urutan (mulai dari atas)</strong>
+      <div id="dropSlots" style="margin-top:8px;display:flex;flex-direction:column;gap:6px">
+        <div class="slot" data-index="0" ondragover="event.preventDefault()"></div>
+        <div class="slot" data-index="1" ondragover="event.preventDefault()"></div>
+        <div class="slot" data-index="2" ondragover="event.preventDefault()"></div>
+        <div class="slot" data-index="3" ondragover="event.preventDefault()"></div>
+      </div>
+
+      <div class="controls">
+        <button id="check">Hasil</button>
+        <button id="reset" class="secondary">Reset</button>
+      </div>
+
+      <div id="feedback" aria-live="polite"></div>
+    </div>
+  </div>
+
+  <script>
+    // Kata-kata asli (urut yang benar adalah: [السوق][الى][اذهب][انا])
+    const correctOrder = ["السوق", "الى", "اذهب", "انا"];
+    let words = [...correctOrder];
+
+    function shuffle(a){
+      for(let i=a.length-1;i>0;i--){
+        const j=Math.floor(Math.random()*(i+1));
+        [a[i],a[j]]=[a[j],a[i]];
+      }
+      return a;
+    }
+
+    function renderBank(){
+      const container = document.getElementById('words');
+      container.innerHTML = '';
+      words.forEach((w, idx)=>{
+        const span = document.createElement('div');
+        span.className = 'word';
+        span.draggable = true;
+        span.textContent = w;
+        span.dataset.word = w;
+        span.id = 'word-'+idx;
+        span.addEventListener('dragstart', e => {
+          e.dataTransfer.setData('text/plain', w);
+          e.dataTransfer.setData('source', 'bank');
+        });
+        container.appendChild(span);
+      });
+    }
+
+    const slots = document.querySelectorAll('.slot');
+    slots.forEach(slot => {
+      slot.addEventListener('drop', e => {
+        e.preventDefault();
+        const word = e.dataTransfer.getData('text/plain');
+        if(!word) return;
+        if(slot.dataset.filled === 'true'){
+          const existing = slot.querySelector('.word');
+          if(existing){
+            returnWordToBank(existing.textContent);
+          }
+        }
+        placeWordInSlot(slot, word);
+        removeWordFromBank(word);
+      });
+      slot.addEventListener('dragover', e => e.preventDefault());
+    });
+
+    function placeWordInSlot(slot, word){
+      slot.innerHTML = '';
+      const span = document.createElement('div');
+      span.className = 'word';
+      span.draggable = true;
+      span.textContent = word;
+      span.dataset.word = word;
+      span.addEventListener('dragstart', e => {
+        e.dataTransfer.setData('text/plain', word);
+        e.dataTransfer.setData('source', 'slot');
+        e.dataTransfer.setData('fromSlotIndex', slot.dataset.index);
+      });
+      slot.appendChild(span);
+      slot.dataset.filled = 'true';
+      slot.classList.add('filled');
+    }
+
+    function removeWordFromBank(word){
+      const idx = words.indexOf(word);
+      if(idx>-1){
+        words.splice(idx,1);
+        renderBank();
+      }
+    }
+
+    const bank = document.getElementById('bank');
+    bank.addEventListener('dragover', e => e.preventDefault());
+    bank.addEventListener('drop', e => {
+      e.preventDefault();
+      const word = e.dataTransfer.getData('text/plain');
+      if(!word) return;
+      clearWordFromSlots(word);
+      if(!words.includes(word)){
+        words.push(word);
+        renderBank();
+      }
+    });
+
+    function clearWordFromSlots(word){
+      slots.forEach(slot => {
+        const child = slot.querySelector('.word');
+        if(child && child.textContent === word){
+          slot.innerHTML = '';
+          delete slot.dataset.filled;
+          slot.classList.remove('filled');
+        }
+      });
+    }
+
+    function returnWordToBank(word){
+      clearWordFromSlots(word);
+      if(!words.includes(word)){
+        words.push(word);
+        renderBank();
+      }
+    }
+
+    document.getElementById('check').addEventListener('click', ()=>{
+      const placed = [];
+      slots.forEach(slot => {
+        const child = slot.querySelector('.word');
+        placed.push(child ? child.textContent : '');
+      });
+      const fb = document.getElementById('feedback');
+      let correct = true;
+      for(let i=0;i<correctOrder.length;i++){
+        if(placed[i] !== correctOrder[i]){correct=false;break}
+      }
+      if(correct){
+        fb.className = 'success';
+        fb.textContent = 'HEBAT, Jawaban anda benar';
+      } else {
+        fb.className = 'error';
+        fb.textContent = 'ulangi lagi, jawaban anda SALAH';
+      }
+    });
+
+    document.getElementById('reset').addEventListener('click', ()=>{
+      words = shuffle([...correctOrder]);
+      renderBank();
+      slots.forEach(s=>{s.innerHTML=''; delete s.dataset.filled; s.classList.remove('filled');});
+      const fb = document.getElementById('feedback'); fb.className=''; fb.textContent='';
+    });
+
+    words = shuffle(words);
+    renderBank();
+
+    document.getElementById('words').addEventListener('click', e=>{
+      if(e.target.classList.contains('word')){
+        const w = e.target.textContent;
+        const emptySlot = Array.from(slots).find(s=>!s.dataset.filled);
+        if(emptySlot){ placeWordInSlot(emptySlot, w); removeWordFromBank(w); }
+      }
+    });
+  </script>
+</body>
+</html>
